@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as v6 from '@stacks/transactions';
 import * as v7 from 'stacks-tx-v7';
 import { CONFIG } from '../src/config';
-import { broadcastLiquidity, buildAddLiquidityCall, buildWithdrawLiquidityCall, poolRef } from '../src/liquidity';
+import { broadcastLiquidity, buildAddLiquidityCall, buildWithdrawLiquidityCall, poolRef, type WithdrawPosition } from '../src/liquidity';
 import { buildSwapCall } from '../src/swap';
 import { signAndBroadcast, submitWithConfirmation } from '../src/wallet';
 
@@ -27,7 +27,8 @@ interface PollScenario {
   confirmationAttempt: number;
   confirmationDelayMs?: number;
   chainOffsetMs?: number;
-  lookupFailsOnce?: boolean;
+  lookupFailures?: number;
+  originalDroppedOnReplacement?: boolean;
   originalConfirmsDuringReplacement?: boolean;
 }
 
@@ -43,7 +44,9 @@ const txId = (attempt: number) => attempt.toString(16).padStart(64, '0');
 let signedCalls: SignedCall[];
 let mempool: Map<string, SignedCall>;
 let observedTerminalIds: string[];
+let observedBlockSeconds: number[];
 let failedLookups: number;
+let droppedOriginalLookups: number;
 let scenario: PollScenario;
 
 function recordSign(options: CallOptions) {
@@ -87,12 +90,16 @@ vi.mock('../src/stacks', async (original) => ({
     const call = id && mempool.get(id);
     if (!id || !call) throw new Error(`Unexpected mocked status lookup: ${url}`);
     vi.setSystemTime(Date.now() + 12_000);
-    if (scenario.lookupFailsOnce && signedCalls.length === 2 && failedLookups === 0) {
+    if (signedCalls.length === 2 && failedLookups < (scenario.lookupFailures ?? 0)) {
       failedLookups++;
       throw new Error('mocked status endpoint unavailable');
     }
 
     const attempt = Number.parseInt(id, 16);
+    if (attempt === 1 && signedCalls.length >= 2 && scenario.originalDroppedOnReplacement) {
+      droppedOriginalLookups++;
+      return { tx_status: 'dropped_replace_by_fee' };
+    }
     const originalWon = scenario.originalConfirmsDuringReplacement && signedCalls.length === 2 && attempt === 1;
     const candidateMined = attempt === scenario.confirmationAttempt &&
       Date.now() >= call.wallTimeMs + (scenario.confirmationDelayMs ?? 0);
@@ -102,6 +109,7 @@ vi.mock('../src/stacks', async (original) => ({
     const blockWallTime = originalWon ? call.wallTimeMs + 95_000 : Date.now();
     const blockTimeSeconds = Math.floor((blockWallTime + (scenario.chainOffsetMs ?? 0)) / 1000);
     observedTerminalIds.push(id);
+    observedBlockSeconds.push(blockTimeSeconds);
     return { tx_status: blockTimeSeconds <= call.deadline ? 'success' : 'abort_by_response' };
   },
 }));
@@ -153,7 +161,9 @@ beforeEach(() => {
   signedCalls = [];
   mempool = new Map();
   observedTerminalIds = [];
+  observedBlockSeconds = [];
   failedLookups = 0;
+  droppedOriginalLookups = 0;
   scenario = { confirmationAttempt: 4 };
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(START);
@@ -196,7 +206,7 @@ describe('router deadlines on an offline simulated chain', () => {
   });
 
   it('recovers from one failed lookup with the chain clock ahead by 25 seconds', async () => {
-    scenario = { confirmationAttempt: 2, chainOffsetMs: 25_000, lookupFailsOnce: true };
+    scenario = { confirmationAttempt: 2, chainOffsetMs: 25_000, lookupFailures: 1 };
     const result = await submitWithConfirmation(swap, BASE_FEE, 'status failure and skew');
     expect(result).toMatchObject({ ok: true, txId: `0x${txId(2)}`, status: 'success', bumps: 1 });
     expect(failedLookups).toBe(1);
@@ -209,6 +219,62 @@ describe('router deadlines on an offline simulated chain', () => {
     const result = await submitWithConfirmation(withdraw(30), BASE_FEE, 'fee cap');
     expect(result).toEqual({ ok: false, txId: `0x${txId(2)}`, status: 'timeout_max_fee', fee: 75_000n, bumps: 1 });
     expectUnchangedIntent([50_000n, 75_000n]);
+    expect(observedTerminalIds).toEqual([]);
+  });
+
+  it.each([
+    { bins: 1, ttl: 45, delayMs: 48_000, offsetMs: -3_000, margin: 0 },
+    { bins: 36, ttl: 180, delayMs: 144_000, offsetMs: 23_000, margin: 13 },
+  ])('refreshes a prepared $bins-bin withdrawal with a $ttl-second TTL', async ({ bins, ttl, delayMs, offsetMs, margin }) => {
+    CONFIG.TX_DEADLINE_SECONDS = ttl;
+    CONFIG.TX_CONFIRMATION_TIMEOUT_MS = 180_000;
+    scenario = { confirmationAttempt: 4, confirmationDelayMs: delayMs, chainOffsetMs: offsetMs };
+    const positions: WithdrawPosition[] = Array.from({ length: bins }, (_, index) => ({
+      binId: 470 + index * 2,
+      amount: 250_000n + 123n * BigInt(index),
+      minX: index % 2 === 0 ? 100n + BigInt(index) : 0n,
+      minY: index % 2 === 1 ? 200n + BigInt(index) : 0n,
+    }));
+    const prepared = buildWithdrawLiquidityCall(pool(), positions, SIGNER, { deadline: deadlineAt(START) });
+    const originalArgs = structuredClone(prepared.functionArgs);
+    const originalPostConditions = structuredClone(prepared.postConditions);
+    vi.setSystemTime(START + 7_250);
+
+    const result = await submitWithConfirmation(
+      (fee) => broadcastLiquidity(prepared, { address: SIGNER, nonce: NONCE, fee }), BASE_FEE, 'prepared withdrawal',
+    );
+
+    expect(result).toEqual({ ok: true, txId: `0x${txId(4)}`, status: 'success', fee: 150_000n, bumps: 3 });
+    expectUnchangedIntent([50_000n, 75_000n, 112_500n, 150_000n]);
+    expect(signedCalls[0].deadline).toBe(Math.floor(START / 1000) + 7 + ttl);
+    for (const { options } of signedCalls) {
+      expect(options.functionArgs.slice(0, -1)).toEqual(originalArgs.slice(0, -1));
+      expect(options.postConditions).toEqual(originalPostConditions);
+      expect(options.postConditionMode).toBe(prepared.postConditionMode);
+    }
+    expect(prepared.functionArgs).toEqual(originalArgs);
+    expect(prepared.postConditions).toEqual(originalPostConditions);
+    expect(observedTerminalIds).toEqual([txId(4)]);
+    expect(observedBlockSeconds).toEqual([signedCalls[3].deadline - margin]);
+  });
+
+  it('ignores a dropped original and resolves the replacement after three failed status lookups', async () => {
+    scenario = { confirmationAttempt: 2, confirmationDelayMs: 72_000, lookupFailures: 3, originalDroppedOnReplacement: true };
+    const result = await submitWithConfirmation(swap, BASE_FEE, 'dropped original and transient status failures');
+
+    expect(result).toEqual({ ok: true, txId: `0x${txId(2)}`, status: 'success', fee: 75_000n, bumps: 1 });
+    expectUnchangedIntent([50_000n, 75_000n]);
+    expect(failedLookups).toBe(3);
+    expect(droppedOriginalLookups).toBe(1);
+    expect(observedTerminalIds).toEqual([txId(2)]);
+  });
+
+  it('clips the next fee to an intermediate cap and stops without a fourth signature', async () => {
+    CONFIG.MAX_TX_FEE_USTX = 95_000;
+    const result = await submitWithConfirmation(add, BASE_FEE, 'intermediate fee cap');
+
+    expect(result).toEqual({ ok: false, txId: `0x${txId(3)}`, status: 'timeout_max_fee', fee: 95_000n, bumps: 2 });
+    expectUnchangedIntent([50_000n, 75_000n, 95_000n]);
     expect(observedTerminalIds).toEqual([]);
   });
 });

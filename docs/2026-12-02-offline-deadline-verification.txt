@@ -1,60 +1,77 @@
 Bitflow PR #14 offline verification output
-Linux Node.js 22; tests ran with container networking disabled.
-The test lines and summary below are filtered excerpts of the runner output.
+Updated December 2, 2026
+Linux Node.js 22.23.5 with container networking disabled.
+Identical test file on both revisions. Git blob 17be9c149ac51f4ac3e7eac2c3dffde068939337.
+Runner excerpts omit timestamps, host logs, and color codes.
 
-Revision: ea8e689
+Revision: ea8e6895fa8d88f4e21ea78dc51cdebbc79e66ee
 Command: npm test -- test/replacementRouterDeadline.test.ts --reporter=verbose
-[31m×[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22mkeeps all four signatures valid for 'add liquidity'[32m 44[2mms[22m[39m
-[31m×[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22mkeeps all four signatures valid for 'swap'[32m 27[2mms[22m[39m
-[31m×[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22mkeeps all four signatures valid for 'three-bin withdrawal'[32m 29[2mms[22m[39m
-[31m×[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22mkeeps all four signatures valid for 'thirty-bin withdrawal'[32m 37[2mms[22m[39m
-[31m×[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22mreturns the original once when it confirms while a replacement is rejected[32m 14[2mms[22m[39m
-[31m×[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22mrecovers from one failed lookup with the chain clock ahead by 25 seconds[32m 14[2mms[22m[39m
-[31m×[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22muses the last valid replacement then stops once the fee cap is exhausted[32m 22[2mms[22m[39m
-⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
-[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
-[2m      Tests [22m [1m[31m7 failed[39m[22m[90m (7)[39m
-[2m   Duration [22m 478ms[2m (transform 112ms, setup 0ms, import 208ms, tests 188ms, environment 0ms)[22m
+ × test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > keeps all four signatures valid for 'add liquidity' 39ms
+ × test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > keeps all four signatures valid for 'swap' 26ms
+ × test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > keeps all four signatures valid for 'three-bin withdrawal' 28ms
+ × test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > keeps all four signatures valid for 'thirty-bin withdrawal' 37ms
+ × test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > returns the original once when it confirms while a replacement is rejected 13ms
+ × test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > recovers from one failed lookup with the chain clock ahead by 25 seconds 12ms
+ × test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > uses the last valid replacement then stops once the fee cap is exhausted 24ms
+ × test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > refreshes a prepared 1-bin withdrawal with a 45-second TTL 33ms
+ × test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > refreshes a prepared 36-bin withdrawal with a 180-second TTL 40ms
+ × test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > ignores a dropped original and resolves the replacement after three failed status lookups 16ms
+ × test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > clips the next fee to an intermediate cap and stops without a fourth signature 24ms
+ Test Files  1 failed (1)
+      Tests  11 failed (11)
+   Duration  642ms (transform 150ms, setup 0ms, import 261ms, tests 293ms, environment 0ms)
 Exit code: 1
+
+Representative failure output
+-   "status": "success",
++   "status": "abort_by_response",
+AssertionError: expected 1796212920 to be 1796213040 // Object.is equality
 
 Revision: a447820d9a484768650f65116fc4d59f0912b7a5
 Command: npm test -- test/replacementRouterDeadline.test.ts --reporter=verbose
-[32m✓[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22mkeeps all four signatures valid for 'add liquidity'[32m 35[2mms[22m[39m
-[32m✓[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22mkeeps all four signatures valid for 'swap'[32m 25[2mms[22m[39m
-[32m✓[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22mkeeps all four signatures valid for 'three-bin withdrawal'[32m 28[2mms[22m[39m
-[32m✓[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22mkeeps all four signatures valid for 'thirty-bin withdrawal'[32m 39[2mms[22m[39m
-[32m✓[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22mreturns the original once when it confirms while a replacement is rejected[32m 12[2mms[22m[39m
-[32m✓[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22mrecovers from one failed lookup with the chain clock ahead by 25 seconds[32m 13[2mms[22m[39m
-[32m✓[39m test/replacementRouterDeadline.test.ts[2m > [22mrouter deadlines on an offline simulated chain[2m > [22muses the last valid replacement then stops once the fee cap is exhausted[32m 21[2mms[22m[39m
-[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
-[2m      Tests [22m [1m[32m7 passed[39m[22m[90m (7)[39m
-[2m   Duration [22m 492ms[2m (transform 130ms, setup 0ms, import 235ms, tests 175ms, environment 0ms)[22m
+ ✓ test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > keeps all four signatures valid for 'add liquidity' 35ms
+ ✓ test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > keeps all four signatures valid for 'swap' 25ms
+ ✓ test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > keeps all four signatures valid for 'three-bin withdrawal' 28ms
+ ✓ test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > keeps all four signatures valid for 'thirty-bin withdrawal' 34ms
+ ✓ test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > returns the original once when it confirms while a replacement is rejected 14ms
+ ✓ test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > recovers from one failed lookup with the chain clock ahead by 25 seconds 14ms
+ ✓ test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > uses the last valid replacement then stops once the fee cap is exhausted 23ms
+ ✓ test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > refreshes a prepared 1-bin withdrawal with a 45-second TTL 35ms
+ ✓ test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > refreshes a prepared 36-bin withdrawal with a 180-second TTL 43ms
+ ✓ test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > ignores a dropped original and resolves the replacement after three failed status lookups 15ms
+ ✓ test/replacementRouterDeadline.test.ts > router deadlines on an offline simulated chain > clips the next fee to an intermediate cap and stops without a fourth signature 24ms
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
 Exit code: 0
 
-Full pinned run: npm test; npm run typecheck; npm run build
-v22.23.5
-[32m✓[39m test/curveShape.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 10[2mms[22m[39m
-[32m✓[39m test/coingeckoFeed.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 11[2mms[22m[39m
-[32m✓[39m test/curve.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 34[2mms[22m[39m
-[32m✓[39m test/tokenMeta.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 8[2mms[22m[39m
-[32m✓[39m test/binShares.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 9[2mms[22m[39m
-[32m✓[39m test/liquidity.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 12[2mms[22m[39m
-[32m✓[39m test/swap.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 5[2mms[22m[39m
-[32m✓[39m test/fetchErrors.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 10[2mms[22m[39m
-[32m✓[39m test/txDeadline.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 56[2mms[22m[39m
-[32m✓[39m test/mm.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 6[2mms[22m[39m
-[32m✓[39m test/metrics.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 11[2mms[22m[39m
-[32m✓[39m test/bff.test.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 31[2mms[22m[39m
-[32m✓[39m test/fee.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 6[2mms[22m[39m
-[32m✓[39m test/pid.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 9[2mms[22m[39m
-[32m✓[39m test/replacementRouterDeadline.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 250[2mms[22m[39m
-[32m✓[39m test/bitflow.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 4[2mms[22m[39m
-[32m✓[39m test/insights.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 25[2mms[22m[39m
-[32m✓[39m test/pools.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 119[2mms[22m[39m
-[32m✓[39m test/console.test.ts [2m([22m[2m53 tests[22m[2m)[22m[33m 657[2mms[22m[39m
-[2m Test Files [22m [1m[32m19 passed[39m[22m[90m (19)[39m
-[2m      Tests [22m [1m[32m237 passed[39m[22m[90m (237)[39m
-[2m   Duration [22m 1.59s[2m (transform 3.88s, setup 0ms, import 8.42s, tests 1.27s, environment 2ms)[22m
+Command: npm test
+ ✓ test/curveShape.test.ts (21 tests) 17ms
+ ✓ test/coingeckoFeed.test.ts (8 tests) 13ms
+ ✓ test/curve.test.ts (21 tests) 15ms
+ ✓ test/txDeadline.test.ts (6 tests) 38ms
+ ✓ test/tokenMeta.test.ts (4 tests) 4ms
+ ✓ test/liquidity.test.ts (16 tests) 7ms
+ ✓ test/binShares.test.ts (5 tests) 11ms
+ ✓ test/swap.test.ts (5 tests) 6ms
+ ✓ test/fetchErrors.test.ts (9 tests) 8ms
+ ✓ test/bff.test.ts (24 tests) 36ms
+ ✓ test/mm.test.ts (16 tests) 10ms
+ ✓ test/metrics.test.ts (8 tests) 11ms
+ ✓ test/pid.test.ts (3 tests) 6ms
+ ✓ test/fee.test.ts (6 tests) 5ms
+ ✓ test/bitflow.test.ts (5 tests) 3ms
+ ✓ test/insights.test.ts (13 tests) 21ms
+ ✓ test/replacementRouterDeadline.test.ts (11 tests) 347ms
+ ✓ test/pools.test.ts (7 tests) 104ms
+ ✓ test/console.test.ts (53 tests) 589ms
+ Test Files  19 passed (19)
+      Tests  241 passed (241)
+Exit code: 0
+
+Command: npm run typecheck
 > tsc --noEmit
+Exit code: 0
+
+Command: npm run build
 > tsc
 Exit code: 0

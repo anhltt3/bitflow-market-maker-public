@@ -2,6 +2,16 @@
 
 > **Mainnet, real funds.** This bot signs transactions with your private key and deploys your tokens into live pools. It is provided as is, without warranty, and has not been independently audited. Nothing in this repository is financial advice, and no outcome is guaranteed. Every value in the env files is a default, not a recommendation. You are responsible for your keys, your positions, and any losses. Start small and read [SECURITY.md](./SECURITY.md) and [docs/RECOVERY.md](./docs/RECOVERY.md) before going live.
 
+**Amber Lizard · AIBTC submission for PR #14**
+
+The same 14 focused tests failed before the fix and passed after it. The full
+offline Linux run passed 244 tests, typecheck, and build. The larger withdrawal
+cases confirmed with fresh deadlines on a simulated chain using mocked signing,
+broadcast, and status lookups.
+
+[One-page verification report](./docs/2026-12-02-offline-deadline-verification.md) ·
+[Test output](./docs/2026-12-02-offline-deadline-verification.txt)
+
 A TypeScript market maker for **Bitflow DLMM** pools on Stacks. This public edition is built for the two competition pairs:
 
 | Pair | Profile | Pool | Strategy |

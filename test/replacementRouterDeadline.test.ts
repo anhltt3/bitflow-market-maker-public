@@ -28,6 +28,7 @@ interface PollScenario {
   confirmationDelayMs?: number;
   chainOffsetMs?: number;
   lookupFailures?: number;
+  statusUnavailable?: boolean;
   originalDroppedOnReplacement?: boolean;
   originalConfirmsDuringReplacement?: boolean;
 }
@@ -45,7 +46,7 @@ let signedCalls: SignedCall[];
 let mempool: Map<string, SignedCall>;
 let observedTerminalIds: string[];
 let observedBlockSeconds: number[];
-let failedLookups: number;
+let failedLookupIds: string[];
 let droppedOriginalLookups: number;
 let scenario: PollScenario;
 
@@ -90,8 +91,8 @@ vi.mock('../src/stacks', async (original) => ({
     const call = id && mempool.get(id);
     if (!id || !call) throw new Error(`Unexpected mocked status lookup: ${url}`);
     vi.setSystemTime(Date.now() + 12_000);
-    if (signedCalls.length === 2 && failedLookups < (scenario.lookupFailures ?? 0)) {
-      failedLookups++;
+    if (scenario.statusUnavailable || (signedCalls.length === 2 && failedLookupIds.length < (scenario.lookupFailures ?? 0))) {
+      failedLookupIds.push(id);
       throw new Error('mocked status endpoint unavailable');
     }
 
@@ -162,7 +163,7 @@ beforeEach(() => {
   mempool = new Map();
   observedTerminalIds = [];
   observedBlockSeconds = [];
-  failedLookups = 0;
+  failedLookupIds = [];
   droppedOriginalLookups = 0;
   scenario = { confirmationAttempt: 4 };
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -209,7 +210,7 @@ describe('router deadlines on an offline simulated chain', () => {
     scenario = { confirmationAttempt: 2, chainOffsetMs: 25_000, lookupFailures: 1 };
     const result = await submitWithConfirmation(swap, BASE_FEE, 'status failure and skew');
     expect(result).toMatchObject({ ok: true, txId: `0x${txId(2)}`, status: 'success', bumps: 1 });
-    expect(failedLookups).toBe(1);
+    expect(failedLookupIds).toHaveLength(1);
     expectUnchangedIntent([50_000n, 75_000n]);
     expect(observedTerminalIds).toEqual([txId(2)]);
   });
@@ -264,7 +265,7 @@ describe('router deadlines on an offline simulated chain', () => {
 
     expect(result).toEqual({ ok: true, txId: `0x${txId(2)}`, status: 'success', fee: 75_000n, bumps: 1 });
     expectUnchangedIntent([50_000n, 75_000n]);
-    expect(failedLookups).toBe(3);
+    expect(failedLookupIds).toHaveLength(3);
     expect(droppedOriginalLookups).toBe(1);
     expect(observedTerminalIds).toEqual([txId(2)]);
   });
@@ -276,5 +277,61 @@ describe('router deadlines on an offline simulated chain', () => {
     expect(result).toEqual({ ok: false, txId: `0x${txId(3)}`, status: 'timeout_max_fee', fee: 95_000n, bumps: 2 });
     expectUnchangedIntent([50_000n, 75_000n, 95_000n]);
     expect(observedTerminalIds).toEqual([]);
+  });
+
+  it('preserves a prepared Y-for-X swap across four signatures with a TTL longer than the wait windows', async () => {
+    CONFIG.TX_DEADLINE_SECONDS = 540;
+    const prepared = buildSwapCall({
+      poolContract: POOL,
+      xToken: CONFIG.BASE_TOKEN_CONTRACT,
+      yToken: CONFIG.QUOTE_TOKEN_CONTRACT,
+      amountIn: 23_500n,
+      minReceived: 8_250n,
+      xForY: false,
+      maxSteps: 7,
+      deadline: deadlineAt(START),
+    }, SIGNER);
+    const preparedArgs = structuredClone(prepared.functionArgs);
+    const preparedPostConditions = structuredClone(prepared.postConditions);
+
+    const result = await submitWithConfirmation(
+      (fee) => signAndBroadcast(prepared, { address: SIGNER, nonce: NONCE, fee }), BASE_FEE, 'Y-for-X swap',
+    );
+
+    expect(result).toEqual({ ok: true, txId: `0x${txId(4)}`, status: 'success', fee: 150_000n, bumps: 3 });
+    expect(observedTerminalIds).toEqual([txId(4)]);
+    // The block would also accept the original deadline in this case. Check the stamp itself.
+    expect(observedBlockSeconds[0]).toBeLessThan(deadlineAt(START));
+    const [{ options: first }] = signedCalls;
+    expect(first.functionName).toBe('swap-y-for-x-simple-range-multi');
+    expect(first.functionArgs.slice(3, -1)).toEqual([v6.uintCV(23_500), v6.uintCV(8_250), v6.uintCV(7)]);
+    expect(first.postConditions).toEqual(preparedPostConditions);
+    expect(prepared.functionArgs).toEqual(preparedArgs);
+    expectUnchangedIntent([50_000n, 75_000n, 112_500n, 150_000n]);
+  });
+
+  it('returns the original once when it confirms after the first replacement was accepted', async () => {
+    CONFIG.TX_DEADLINE_SECONDS = 180;
+    scenario = { confirmationAttempt: 1, confirmationDelayMs: 144_000 };
+    const result = await submitWithConfirmation(add, BASE_FEE, 'original confirms after accepted replacement');
+
+    expect([...mempool.keys()]).toEqual([txId(1), txId(2)]);
+    expect(result).toMatchObject({ ok: true, txId: `0x${txId(1)}`, status: 'success', bumps: 1 });
+    expect(observedTerminalIds).toEqual([txId(1)]);
+    expect(observedBlockSeconds[0]).toBeGreaterThan(signedCalls[1].wallTimeMs / 1000);
+    expectUnchangedIntent([50_000n, 75_000n]);
+  });
+
+  it('returns a single timeout when the status service is unavailable through the entire bump budget', async () => {
+    CONFIG.MAX_TX_FEE_USTX = 200_000;
+    scenario.statusUnavailable = true;
+    const result = await submitWithConfirmation(withdraw(3), BASE_FEE, 'status unavailable through retry budget');
+
+    const candidates = [txId(1), txId(2), txId(3), txId(4)];
+    expect(result).toEqual({ ok: false, txId: `0x${txId(4)}`, status: 'timeout', fee: 168_750n, bumps: 3 });
+    expect([...mempool.keys()]).toEqual(candidates);
+    expect(new Set(failedLookupIds)).toEqual(new Set(candidates));
+    expect(observedTerminalIds).toEqual([]);
+    expectUnchangedIntent([50_000n, 75_000n, 112_500n, 168_750n]);
   });
 });
